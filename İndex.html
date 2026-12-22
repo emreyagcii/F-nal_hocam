@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Final Hocam</title>
+  <style>
+    .hidden { display: none; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+    .topbar { display: flex; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #1e293b; }
+    .wrap { max-width: 780px; margin: 24px auto; padding: 0 16px; }
+    .grid { display: grid; gap: 12px; }
+    .card, .wrong-item { background: #1e293b; padding: 16px; border-radius: 12px; }
+    button { padding: 12px 14px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; cursor: pointer; }
+    button.primary { background: #2563eb; border-color: #2563eb; }
+    button.correct { background: #14532d; border-color: #22c55e; }
+    button.wrong { background: #7f1d1d; border-color: #ef4444; }
+    .options { display: grid; gap: 10px; margin: 16px 0; text-align: left; }
+    .feedback { background: #1e293b; padding: 12px; border-radius: 8px; margin-bottom: 16px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <strong>Final Hocam</strong>
+    <span id="stats"></span>
+  </header>
+  <main class="wrap">
+    <section id="v-courses">
+      <h1>Dersini seç</h1>
+      <div id="courses" class="grid"></div>
+    </section>
+    <section id="v-quiz" class="hidden">
+      <div class="row" style="justify-content:space-between;">
+        <button id="btn-back" type="button">← Dersler</button>
+        <span id="progress"></span>
+        <span id="score"></span>
+      </div>
+      <h2 id="q-text"></h2>
+      <div id="options" class="options"></div>
+      <div id="feedback" class="feedback hidden"></div>
+      <div class="row">
+        <button id="btn-next" class="primary" type="button" disabled>Sonraki soru</button>
+        <button id="btn-finish" type="button">Testi bitir</button>
+      </div>
+    </section>
+    <section id="v-result" class="hidden">
+      <h2>Sonucun</h2>
+      <p id="summary"></p>
+      <div class="row">
+        <button id="btn-retry" class="primary" type="button">Tekrar çöz</button>
+        <button id="btn-wrong" type="button">Yanlışlarımı gör</button>
+        <button id="btn-home" type="button">Derslere dön</button>
+      </div>
+      <div id="wrong-list" class="grid" style="margin-top:16px;"></div>
+    </section>
+  </main>
+  <script>
+    const BANK = [
+      {
+        id: "ders-1",
+        title: "Örnek Ders 1",
+        questions: [
+          {
+            q: "HTTP 404 durum kodu neyi ifade eder?",
+            options: ["Yetkisiz erişim", "Kaynak bulunamadı", "Sunucu hatası", "Başarılı istek"],
+            answer: 1,
+            info: "404 Not Found, istenen adresin sunucuda bulunamadığını gösterir."
+          },
+          {
+            q: "Tarayıcıda yerel veri saklamak için hangisi kullanılır?",
+            options: ["localStorage", "git push", "DNS", "SSH"],
+            answer: 0,
+            info: "localStorage verileri tarayıcıda kalıcı olarak tutar."
+          }
+        ]
+      }
+    ];
+
+    let course = null, idx = 0, ok = 0, bad = 0, answered = false, wrongLog = [];
+    const $ = (id) => document.getElementById(id);
+    const show = (id) => ["v-courses","v-quiz","v-result"].forEach(v => $(v).classList.toggle("hidden", v !== id));
+
+    function renderHome() {
+      const totalQ = BANK.reduce((a, c) => a + c.questions.length, 0);
+      $("stats").textContent = `${BANK.length} Ders · ${totalQ} Soru`;
+      $("courses").innerHTML = "";
+      BANK.forEach((c) => {
+        const div = document.createElement("div");
+        div.className = "card";
+        div.innerHTML = `<h3>${c.title}</h3><p>${c.questions.length} Soru</p><button class="primary" type="button">Sınava başla</button>`;
+        div.querySelector("button").onclick = () => start(c.id);
+        $("courses").appendChild(div);
+      });
+      show("v-courses");
+    }
+
+    function start(id) {
+      course = BANK.find(c => c.id === id);
+      idx = 0; ok = 0; bad = 0; wrongLog = [];
+      show("v-quiz");
+      renderQ();
+    }
+
+    function renderQ() {
+      answered = false;
+      const item = course.questions[idx];
+      $("progress").textContent = `Soru ${idx + 1}/${course.questions.length}`;
+      $("score").textContent = `Doğru: ${ok} | Yanlış: ${bad}`;
+      $("q-text").textContent = item.q;
+      $("feedback").classList.add("hidden");
+      $("btn-next").disabled = true;
+      $("btn-next").textContent = idx === course.questions.length - 1 ? "Testi bitir" : "Sonraki soru";
+      $("options").innerHTML = "";
+      item.options.forEach((opt, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = opt;
+        b.onclick = () => pick(i, b);
+        $("options").appendChild(b);
+      });
+    }
+
+    function pick(i, btn) {
+      if (answered) return;
+      answered = true;
+      const item = course.questions[idx];
+      const btns = [...$("options").querySelectorAll("button")];
+      btns.forEach(b => b.disabled = true);
+      $("feedback").classList.remove("hidden");
+      if (i === item.answer) {
+        ok++; btn.classList.add("correct");
+        $("feedback").textContent = `Doğru! ${item.info || ""}`;
+      } else {
+        bad++; btn.classList.add("wrong"); btns[item.answer].classList.add("correct");
+        $("feedback").textContent = `Yanlış. Doğru: ${item.options[item.answer]}. ${item.info || ""}`;
+        wrongLog.push({ item, chosen: i });
+      }
+      $("score").textContent = `Doğru: ${ok} | Yanlış: ${bad}`;
+      $("btn-next").disabled = false;
+    }
+
+    function finish() {
+      const total = ok + bad;
+      const pct = total ? Math.round((ok / total) * 100) : 0;
+      $("summary").textContent = `${ok} / ${total} Doğru · ${bad} Yanlış · %${pct} Başarı`;
+      $("wrong-list").innerHTML = "";
+      show("v-result");
+    }
+
+    $("btn-back").onclick = renderHome;
+    $("btn-home").onclick = renderHome;
+    $("btn-retry").onclick = () => start(course.id);
+    $("btn-finish").onclick = finish;
+    $("btn-next").onclick = () => (idx < course.questions.length - 1 ? (idx++, renderQ()) : finish());
+    $("btn-wrong").onclick = () => {
+      $("wrong-list").innerHTML = wrongLog.length
+        ? wrongLog.map(w => `<div class="wrong-item"><strong>${w.item.q}</strong><br>Senin cevabın: ${w.item.options[w.chosen]}<br>Doğru: ${w.item.options[w.item.answer]}</div>`).join("")
+        : "<div class='card'>Yanlışın yok.</div>";
+    };
+
+    renderHome();
+  </script>
+</body>
+</html>
